@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Treasury Tracks — Full Ladder View</title>
+<style>
+  :root{
+    --paper:#F7F4EC;
+    --ink:#1F2421;
+    --steel:#4B5563;
+    --steel-light:#9AA3AC;
+    --line:#DFD9C9;
+    --c4:#3F7D58;   --c6:#2F7E8C;   --c8:#4A6FA5;
+    --c13:#8A5FB0;  --c17:#C0702F; --c26:#B5482F;
+    --c52:#8C6A3F;
+    --n2:#5B7A9D;   --n3:#4E8F82;  --n5:#9A7B4F;
+    --n7:#7C5FA0;   --n10:#B0553E;
+    --b20:#3E6E5A;  --b30:#7A3E52;
+    --label-w:170px;
+    --px-per-day:6px;
+    --selected:#F2C438;
+    --match:#E8622C;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Helvetica Neue',Arial,sans-serif;padding:28px 0 60px;}
+  header{padding:0 28px 16px;border-bottom:3px solid var(--ink);margin-bottom:6px;}
+  .eyebrow{font-family:'Courier New',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--steel);}
+  h1{font-size:28px;margin:4px 0 8px;font-weight:800;}
+  .sub{font-size:13px;color:var(--steel);max-width:680px;line-height:1.5;}
+
+  .panel{
+    position:fixed;
+    right:18px;
+    bottom:18px;
+    max-width:320px;
+    background:var(--ink);
+    color:var(--paper);
+    border-radius:4px;
+    padding:14px 16px;
+    font-family:'Courier New',monospace;
+    font-size:11px;
+    line-height:1.6;
+    box-shadow:0 6px 24px rgba(0,0,0,.25);
+    z-index:10;
+    display:none;
+  }
+  .panel.show{display:block;}
+  .panel .ptitle{font-weight:700;font-size:12px;margin-bottom:6px;letter-spacing:.04em;}
+  .panel .close{position:absolute;top:6px;right:10px;cursor:pointer;color:var(--steel-light);}
+  .panel ul{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow-y:auto;}
+  .panel li{padding:3px 0;border-top:1px solid rgba(255,255,255,.12);}
+  .panel .none{color:var(--steel-light);font-style:italic;}
+
+  .hint{padding:10px 28px;font-family:'Courier New',monospace;font-size:10.5px;color:var(--steel);display:flex;gap:14px;flex-wrap:wrap;}
+  .hint span{display:inline-flex;align-items:center;gap:5px;}
+  .sw{width:10px;height:10px;border-radius:2px;display:inline-block;}
+
+  .scroll-outer{overflow-x:auto;overflow-y:visible;padding:0 0 20px;border-top:1px solid var(--line);}
+  .content{position:relative;}
+
+  .axis{display:flex;align-items:flex-end;height:32px;position:sticky;top:0;background:var(--paper);z-index:6;border-bottom:1px solid var(--ink);}
+  .axis .label{position:sticky;left:0;width:var(--label-w);flex:0 0 var(--label-w);background:var(--paper);z-index:7;}
+  .axis .lane{position:relative;flex:none;height:100%;}
+  .axis .tick{position:absolute;bottom:0;font-family:'Courier New',monospace;font-size:10px;color:var(--steel);border-left:1px solid var(--line);padding-left:4px;height:16px;}
+
+  .group-title{
+    padding:16px 28px 4px 28px;
+    font-family:'Courier New',monospace;
+    font-weight:700;
+    font-size:13px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    border-bottom:1px solid var(--ink);
+    margin:0 0 4px;
+  }
+
+  .term-section{margin-top:16px;}
+  .term-title{padding-left:28px;margin-bottom:4px;font-family:'Courier New',monospace;font-weight:700;font-size:11.5px;letter-spacing:.04em;display:flex;align-items:center;gap:8px;}
+  .term-title .chip{width:9px;height:9px;border-radius:2px;}
+
+  .row{display:flex;align-items:center;height:23px;position:relative;}
+  .row .label{position:sticky;left:0;width:var(--label-w);flex:0 0 var(--label-w);background:var(--paper);z-index:4;font-family:'Courier New',monospace;font-size:10px;color:var(--steel);padding-left:28px;padding-right:8px;white-space:nowrap;}
+  .row .lane{position:relative;flex:none;height:14px;}
+
+  .bar{
+    position:absolute;
+    top:1px;
+    height:12px;
+    border-radius:6px;
+    cursor:pointer;
+    border:1px solid rgba(0,0,0,.6);
+    opacity:.75;
+    transition:opacity .12s, filter .12s;
+  }
+  .bar:hover{opacity:.95;}
+  .bar.reopen{opacity:.45;}
+  .bar.reopen:hover{opacity:.8;}
+  .bar.fade-right::after{
+    content:"";
+    position:absolute;
+    right:0;top:0;bottom:0;width:16px;
+    background:linear-gradient(to right, transparent, var(--paper));
+  }
+  .bar.selected{
+    outline:2px solid var(--selected);
+    outline-offset:1px;
+    opacity:1;
+    z-index:5;
+  }
+  .bar.match{
+    outline:2px solid var(--match);
+    outline-offset:1px;
+    opacity:1;
+    z-index:5;
+  }
+
+  footer{margin:36px 28px 0;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--steel);line-height:1.6;max-width:680px;}
+  footer b{color:var(--ink);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">Phase 1c · Prototype</div>
+  <h1>Treasury Tracks — Full Ladder View</h1>
+  <div class="sub">Each bar spans a security's life, from issue to maturity. Every term — bills, notes, and bonds — is broken into exactly as many lanes as needed for zero overlap: a bar only shares a lane with the one that matures right as it starts. That means a 30-year bond's reopening channels run to 360 lanes. Long page, but no bar ever hides behind another. The view opens near today (marked in orange) with two years of history to the left and scrolls the same distance forward. Click any bar to see what settles the day it matures.</div>
+</header>
+
+<div class="hint" id="legend"></div>
+
+<div class="scroll-outer">
+  <div class="content" id="content"></div>
+</div>
+
+<div class="panel" id="panel">
+  <span class="close" id="panelClose">✕</span>
+  <div class="ptitle" id="panelTitle"></div>
+  <div id="panelBody"></div>
+</div>
+
+<footer>
+  <b>Sample data</b> — generated on simplified, approximate cadences (real auction dates shift for holidays, reopening counts vary by quarter, and Treasury can adjust the pattern). This view shows 2 years of history as a proof of concept; scrolling all the way back to the earliest Treasury auctions would mean pulling real historical data (publicly available back to 1979) rather than generating it.<br>
+  <b>Scale note</b> — zero-overlap lanes push this page to roughly a thousand rows total (720 of them just for the 10/20/30-year reopening channels). A collapse/expand toggle per term is the natural next step so people can focus on the terms they actually plan to ladder with.<br>
+  <b>Next up:</b> ladder-builder controls that drop target rungs across this view and route you through intermediate maturities to get there.
+</footer>
+
+<script>
+const today = new Date('2026-07-01');
+const dataStart = addDaysRaw(today, -730); // 2 years of history, illustrative — real build would go back to earliest available auction data
+const totalDays = 730 + 760; // history + ~2 years forward so notes/bonds show real density
+const end = addDaysRaw(dataStart, totalDays);
+const pxPerDay = 6;
+const laneWidth = totalDays * pxPerDay;
+
+function addDaysRaw(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+function addDays(d,n){ return addDaysRaw(d,n); }
+function addMonths(d,n){ const x=new Date(d); x.setMonth(x.getMonth()+n); return x; }
+function nextWeekday(d, dow){ let x=new Date(d); while(x.getDay()!==dow) x=addDays(x,1); return x; }
+function dayOffset(d){ return Math.round((d-dataStart)/86400000); }
+function xPos(d){ return dayOffset(d)*pxPerDay; }
+function dateKey(d){ return d.toDateString(); }
+function fmt(d){ return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+
+const monthFmt = new Intl.DateTimeFormat('en-US',{month:'short',year:'2-digit'});
+
+// ---------- BILLS ----------
+const BILL_TERMS = [
+  {weeks:4,  issueDow:2, intervalWeeks:1, color:'var(--c4)'},
+  {weeks:6,  issueDow:4, intervalWeeks:1, color:'var(--c6)'},
+  {weeks:8,  issueDow:2, intervalWeeks:1, color:'var(--c8)'},
+  {weeks:13, issueDow:4, intervalWeeks:1, color:'var(--c13)'},
+  {weeks:17, issueDow:2, intervalWeeks:1, color:'var(--c17)'},
+  {weeks:26, issueDow:4, intervalWeeks:1, color:'var(--c26)'},
+  {weeks:52, issueDow:4, intervalWeeks:4, color:'var(--c52)'},
+];
+
+// ---------- NOTES ----------
+const NOTE_TERMS = [
+  {years:2, color:'var(--n2)'},
+  {years:3, color:'var(--n3)'},
+  {years:5, color:'var(--n5)'},
+  {years:7, color:'var(--n7)'},
+];
+
+// ---------- LONG NOTE / BONDS (quarterly original + monthly reopenings) ----------
+const LONG_TERMS = [
+  {years:10, color:'var(--n10)', label:'10-Year Note', issueDay:15},
+  {years:20, color:'var(--b20)', label:'20-Year Bond', issueDay:'last'},
+  {years:30, color:'var(--b30)', label:'30-Year Bond', issueDay:15},
+];
+const QUARTER_MONTHS = [1,4,7,10]; // Feb, May, Aug, Nov (0-indexed)
+
+const allBars = []; // {issue, maturity, type, term, lane, color, reopen}
+
+// bills
+BILL_TERMS.forEach(t=>{
+  const lanes = t.weeks / t.intervalWeeks;
+  const anchor = nextWeekday(dataStart, t.issueDow);
+  for(let r=0;r<lanes;r++){
+    let issue = addDays(anchor, r*t.intervalWeeks*7);
+    while(issue <= end){
+      const maturity = addDays(issue, t.weeks*7);
+      allBars.push({issue, maturity, type:'bill', term:t.weeks+'-wk bill', lane:'bill-'+t.weeks+'-'+r, color:t.color, reopen:false});
+      issue = addDays(issue, t.weeks*7);
+    }
+  }
+});
+
+// notes: monthly issue, term-length lanes so no two bars in the same lane ever overlap
+NOTE_TERMS.forEach(t=>{
+  const termMonths = t.years*12;
+  let anchor = new Date(dataStart.getFullYear(), dataStart.getMonth(), 15);
+  if (anchor < dataStart) anchor = addMonths(anchor,1);
+  for(let r=0;r<termMonths;r++){
+    let issue = addMonths(anchor, r);
+    while(issue <= end){
+      const maturity = addMonths(issue, termMonths);
+      allBars.push({issue, maturity, type:'note', term:t.years+'-yr note', lane:'note-'+t.years+'-r'+r, color:t.color, reopen:false});
+      issue = addMonths(issue, termMonths);
+    }
+  }
+});
+
+// long terms: each calendar-month channel (original or reopening) gets `years` lanes,
+// since a given channel only fires once a year but the bar lasts `years` years.
+function firstMonthOccurrence(monthIndex, day, from){
+  function build(yy){
+    const d = (day===null) ? new Date(yy, monthIndex+1, 0).getDate() : day;
+    return new Date(yy, monthIndex, d);
+  }
+  let cand = build(from.getFullYear());
+  if (cand < from) cand = build(from.getFullYear()+1);
+  return cand;
+}
+LONG_TERMS.forEach(t=>{
+  for(let c=0;c<12;c++){
+    const isOriginal = QUARTER_MONTHS.includes(c);
+    const dayParam = isOriginal ? (t.issueDay==='last' ? null : t.issueDay) : (t.issueDay==='last' ? 15 : t.issueDay);
+    const baseAnchor = firstMonthOccurrence(c, dayParam, dataStart);
+    for(let r=0;r<t.years;r++){
+      let issue = addMonths(baseAnchor, r*12);
+      while(issue <= end){
+        const maturity = addMonths(issue, t.years*12);
+        allBars.push({issue, maturity, type:'bond', term:t.label+(isOriginal?'':' (reopen)'), lane:'long-'+t.years+'-c'+c+'-r'+r, color:t.color, reopen:!isOriginal});
+        issue = addMonths(issue, t.years*12);
+      }
+    }
+  }
+});
+
+// ---------- legend ----------
+const legend = document.getElementById('legend');
+const legendItems = [
+  ...BILL_TERMS.map(t=>({c:t.color, l:t.weeks+'-wk bill ('+(t.weeks/t.intervalWeeks)+' lanes)'})),
+  ...NOTE_TERMS.map(t=>({c:t.color, l:t.years+'-yr note ('+(t.years*12)+' lanes)'})),
+  ...LONG_TERMS.map(t=>({c:t.color, l:t.label+' + reopenings ('+(12*t.years)+' lanes)'})),
+];
+legend.innerHTML = legendItems.map(i=>`<span><i class="sw" style="background:${i.c}"></i>${i.l}</span>`).join('');
+
+// ---------- render ----------
+const content = document.getElementById('content');
+const labelWpx = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--label-w'));
+content.style.width = (labelWpx + laneWidth) + 'px';
+
+// axis
+const axis = document.createElement('div'); axis.className='axis';
+axis.appendChild(Object.assign(document.createElement('div'),{className:'label'}));
+const axisLane = document.createElement('div'); axisLane.className='lane'; axisLane.style.width=laneWidth+'px';
+let cur = new Date(dataStart.getFullYear(), dataStart.getMonth(), 1);
+if (cur < dataStart) cur.setMonth(cur.getMonth()+1);
+while(cur <= end){
+  const tick = document.createElement('div'); tick.className='tick';
+  tick.style.left = xPos(cur)+'px'; tick.textContent = monthFmt.format(cur);
+  axisLane.appendChild(tick);
+  cur = addMonths(cur,1);
+}
+axis.appendChild(axisLane);
+content.appendChild(axis);
+
+function renderBarInto(laneEl, bar){
+  const el = document.createElement('div');
+  el.className = 'bar' + (bar.reopen ? ' reopen':'');
+  const rawLeft = xPos(bar.issue);
+  const rawRight = xPos(bar.maturity);
+  const clipped = rawRight > laneWidth;
+  const gap = 2.5; // px of breathing room between adjacent bars
+  const left = Math.max(0, rawLeft) + gap/2;
+  const right = Math.min(rawRight, laneWidth) - (clipped ? 0 : gap/2);
+  el.style.left = left+'px';
+  el.style.width = Math.max(3, right-left)+'px';
+  el.style.background = bar.color;
+  if (clipped) el.classList.add('fade-right');
+  el.dataset.issue = dateKey(bar.issue);
+  el.dataset.maturity = dateKey(bar.maturity);
+  el.title = bar.term + '\nissued ' + fmt(bar.issue) + ' \u2192 matures ' + fmt(bar.maturity);
+  el.addEventListener('click', ()=>selectBar(bar, el));
+  laneEl.appendChild(el);
+}
+
+function addGroupTitle(text){
+  const h = document.createElement('div'); h.className='group-title'; h.textContent=text;
+  content.appendChild(h);
+}
+
+function addTermSection(title, color, laneKeys, laneLabels){
+  const section = document.createElement('div'); section.className='term-section';
+  const t = document.createElement('div'); t.className='term-title';
+  t.innerHTML = `<span class="chip" style="background:${color}"></span>${title}`;
+  section.appendChild(t);
+  laneKeys.forEach((key,i)=>{
+    const row = document.createElement('div'); row.className='row';
+    const label = document.createElement('div'); label.className='label';
+    label.textContent = laneLabels ? laneLabels[i] : key;
+    row.appendChild(label);
+    const lane = document.createElement('div'); lane.className='lane'; lane.style.width=laneWidth+'px';
+    lane.dataset.laneKey = key;
+    row.appendChild(lane);
+    section.appendChild(row);
+  });
+  content.appendChild(section);
+  return section;
+}
+
+// bills
+addGroupTitle('Bills');
+BILL_TERMS.forEach(t=>{
+  const lanes = t.weeks / t.intervalWeeks;
+  const keys = Array.from({length:lanes},(_,r)=>'bill-'+t.weeks+'-'+r);
+  const labels = Array.from({length:lanes},(_,r)=>'lane +'+(r*t.intervalWeeks)+'wk');
+  addTermSection(t.weeks+'-Week Bill \u00b7 '+lanes+' lane'+(lanes>1?'s':''), t.color, keys, labels);
+});
+
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// notes — one lane per month of the term, so bars never overlap within a lane
+addGroupTitle('Notes');
+NOTE_TERMS.forEach(t=>{
+  const lanes = t.years*12;
+  const keys = Array.from({length:lanes},(_,r)=>'note-'+t.years+'-r'+r);
+  const labels = Array.from({length:lanes},(_,r)=>'lane '+(r+1)+'/'+lanes);
+  addTermSection(t.years+'-Year Note \u00b7 '+lanes+' lanes (zero overlap)', t.color, keys, labels);
+});
+
+// long terms — 12 calendar-month channels \u00d7 `years` sub-lanes each, so bars never overlap
+addGroupTitle('Long Notes & Bonds');
+LONG_TERMS.forEach(t=>{
+  const keys = []; const labels = [];
+  for(let c=0;c<12;c++){
+    for(let r=0;r<t.years;r++){
+      keys.push('long-'+t.years+'-c'+c+'-r'+r);
+      labels.push(MONTH_NAMES[c]+' \u00b7 yr'+(r+1)+'/'+t.years);
+    }
+  }
+  addTermSection(t.label+' \u00b7 '+(12*t.years)+' lanes (zero overlap)', t.color, keys, labels);
+});
+
+// place bars into lanes
+const laneMap = {};
+content.querySelectorAll('.lane[data-lane-key]').forEach(l=>{ laneMap[l.dataset.laneKey]=l; });
+allBars.forEach(bar=>{
+  const laneEl = laneMap[bar.lane];
+  if (laneEl) renderBarInto(laneEl, bar);
+});
+
+// ---------- selection / matching ----------
+const panel = document.getElementById('panel');
+const panelTitle = document.getElementById('panelTitle');
+const panelBody = document.getElementById('panelBody');
+document.getElementById('panelClose').addEventListener('click', clearSelection);
+
+let selectedEl = null;
+
+function clearSelection(){
+  document.querySelectorAll('.bar.selected,.bar.match').forEach(b=>b.classList.remove('selected','match'));
+  panel.classList.remove('show');
+  selectedEl = null;
+}
+
+function selectBar(bar, el){
+  document.querySelectorAll('.bar.selected,.bar.match').forEach(b=>b.classList.remove('selected','match'));
+  el.classList.add('selected');
+  selectedEl = el;
+  const targetKey = dateKey(bar.maturity);
+
+  const matches = [];
+  document.querySelectorAll('.bar').forEach(other=>{
+    if (other === el) return;
+    if (other.dataset.issue === targetKey){
+      other.classList.add('match');
+      matches.push(other.title.split('\n')[0]);
+    }
+  });
+
+  panelTitle.textContent = bar.term + ' — matures ' + fmt(bar.maturity);
+  if (matches.length){
+    panelBody.innerHTML = matches.length + ' security type(s) settle that day:<ul>' +
+      matches.map(m=>'<li>'+m+'</li>').join('') + '</ul>';
+  } else {
+    panelBody.innerHTML = '<span class="none">Nothing in this sample window settles exactly on that date.</span>';
+  }
+  panel.classList.add('show');
+}
+
+// ---------- "today" marker + initial scroll ----------
+const todayLine = document.createElement('div');
+todayLine.id = 'todayLine';
+todayLine.style.cssText = 'position:absolute;top:0;bottom:0;width:2px;background:var(--match);z-index:3;pointer-events:none;';
+todayLine.style.left = (labelWpx + xPos(today)) + 'px';
+content.style.position = 'relative';
+content.appendChild(todayLine);
+
+const todayTag = document.createElement('div');
+todayTag.textContent = 'TODAY';
+todayTag.style.cssText = 'position:absolute;top:34px;left:'+(labelWpx + xPos(today)+4)+'px;font-family:\'Courier New\',monospace;font-size:9px;letter-spacing:.08em;color:var(--match);z-index:3;';
+content.appendChild(todayTag);
+
+const scrollOuter = document.querySelector('.scroll-outer');
+scrollOuter.scrollLeft = Math.max(0, xPos(today) - 120);
+</script>
+</body>
+</html>
